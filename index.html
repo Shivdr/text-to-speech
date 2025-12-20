@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Novel Chapter Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script>
+        // Tailwind config for dark mode
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#2563eb',
+                        secondary: '#64748b',
+                        accent: '#f59e0b',
+                        novel: {
+                            bg: '#f8fafc',
+                            card: '#ffffff',
+                            text: '#1e293b',
+                            muted: '#64748b'
+                        },
+                        dark: {
+                            novel: {
+                                bg: '#0f172a',
+                                card: '#1e293b',
+                                text: '#f1f5f9',
+                                muted: '#94a3b8'
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Roboto:wght@300;400;500;700&display=swap');
+
+        body {
+            font-family: 'Roboto', sans-serif;
+        }
+
+        /* Specific Fonts */
+        .font-roboto {
+            font-family: 'Roboto', sans-serif;
+        }
+
+        .font-lora {
+            font-family: 'Lora', serif;
+        }
+
+        .font-dyslexic {
+            font-family: sans-serif;
+            letter-spacing: 0.05em;
+            line-height: 2 !important;
+            word-spacing: 0.1em;
+        }
+
+        /* Simulation */
+
+        /* Reading Layout */
+        .reading-area {
+            max-width: 900px;
+            margin: 0 auto;
+            min-height: 100vh;
+            padding: 80px 0 100px;
+            /* Increased top padding for header, removed side padding */
+            position: relative;
+        }
+
+        .reading-content p {
+            margin-bottom: 1.5em;
+        }
+
+        /* Overlays */
+        .overlay-bar {
+            position: fixed;
+            left: 0;
+            right: 0;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(8px);
+            z-index: 50;
+            transition: transform 0.3s ease;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .top-bar {
+            top: 0;
+            transform: translateY(-100%);
+        }
+
+        .bottom-sheet {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: #111827;
+            /* Dark background matching screenshots */
+            z-index: 60;
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            max-height: 60vh;
+            overflow-y: auto;
+            color: #e5e7eb;
+        }
+
+        .show-bars .top-bar {
+            transform: translateY(0);
+        }
+
+        .show-settings .bottom-sheet {
+            transform: translateY(0);
+        }
+
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #3b82f6;
+            margin-top: -6px;
+            cursor: pointer;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #374151;
+            border-radius: 2px;
+        }
+
+        /* Settings Tabs */
+        .tab-btn {
+            @apply flex-1 py-2 text-sm font-medium text-gray-400 border-b-2 border-transparent transition-colors;
+        }
+
+        .tab-btn.active {
+            @apply text-blue-500 border-blue-500;
+        }
+
+        /* Layout Grid for settings */
+        .settings-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.5rem;
+        }
+
+        .layout-btn {
+            @apply p-2 rounded bg-gray-800 hover:bg-gray-700 text-gray-400 flex justify-center items-center h-10;
+        }
+
+        .layout-btn.active {
+            @apply bg-blue-600 text-white;
+        }
+
+        /* Color Swatches */
+        .color-swatch {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid transparent;
+        }
+
+        .color-swatch.active {
+            border-color: #3b82f6;
+        }
+
+        /* TTS Highlight */
+        .paragraph-highlight {
+            color: #fbbf24;
+            /* Amber-400 for visibility in dark mode */
+            transition: color 0.3s ease;
+        }
+    </style>
+</head>
+
+<body class="bg-novel-bg dark:bg-dark-novel-bg text-novel-text dark:text-dark-novel-text min-h-screen">
+    <!-- Theme toggle script to prevent flash -->
+    <script>
+            // Apply theme immediately to prevent flash
+            (function () {
+                const theme = localStorage.getItem('theme') || 'light';
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            })();
+    </script>
+
+    <!-- Header -->
+    <header class="bg-white dark:bg-dark-novel-card shadow-sm sticky top-0 z-40">
+        <div class="flex items-center justify-between px-4 py-3">
+            <button onclick="goBack()" class="text-primary dark:text-blue-400 p-2 touch-target" id="backBtn"
+                style="display: none;">
+                <i class="fas fa-arrow-left text-xl"></i>
+            </button>
+            <h1 class="text-xl font-bold font-lora text-gray-800 dark:text-gray-100" id="pageTitle">My Novels</h1>
+        </div>
+        <div class="flex items-center gap-3" id="headerActions">
+            <!-- Library Actions (Visible only in Novels View) -->
+            <div id="libraryActions" class="flex items-center gap-2">
+
+                <button onclick="addNewNovel()"
+                    class="p-2 text-blue-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors"
+                    title="New Novel">
+                    <i class="fas fa-plus text-lg"></i>
+                </button>
+                <div class="w-px h-6 bg-gray-200 dark:bg-gray-700 mx-1"></div>
+            </div>
+
+            <button onclick="toggleTheme()"
+                class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+                <i class="fas fa-moon dark:hidden text-gray-600"></i>
+                <i class="fas fa-sun hidden dark:block text-yellow-400"></i>
+            </button>
+        </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="pb-20 pt-4"> <!-- Added pt-4 for spacing -->
+        <!-- Novels View -->
+        <div id="novelsView" class="px-4">
+            <!-- Redundant header removed -->
+            <div id="novelList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Novels will be populated here -->
+            </div>
+
+        </div>
+        </div>
+
+        <!-- Chapters View -->
+        <div id="chaptersView" class="p-4" style="display: none !important;">
+            <div class="mb-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-2xl font-bold" id="novelTitle">Select a Novel</h2>
+                    <div class="flex gap-2">
+                        <button onclick="showImportModal()" class="tts-button" title="Import Chapter">
+                            <i class="fas fa-file-import"></i>
+                            <span class="hidden sm:inline">Import</span>
+                        </button>
+                        <button onclick="addNewChapter()" class="tts-button play">
+                            <i class="fas fa-plus"></i>
+                            <span class="hidden sm:inline">Add Chapter</span>
+                        </button>
+                    </div>
+                </div>
+                <div id="chapterList" class="space-y-1">
+                    <!-- Chapters will be populated here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Editor View -->
+        <div id="editorView" class="p-4" style="display: none;">
+            <div class="novel-card">
+                <div class="p-4 border-b border-gray-100 dark:border-gray-800">
+                    <input type="text" id="chapterTitle" placeholder="Chapter Title"
+                        class="w-full text-2xl font-bold border-0 focus:outline-none bg-transparent placeholder-gray-400">
+                </div>
+                <div class="p-4">
+                    <div class="flex justify-between items-center mb-3">
+                        <label class="text-sm font-medium text-gray-600 dark:text-gray-400">Chapter Content</label>
+                        <span id="wordCount" class="text-sm text-gray-500">0 words • 0 characters</span>
+                    </div>
+                    <textarea id="chapterContent" placeholder="Start writing your chapter..."
+                        class="w-full p-4 border border-gray-200 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent resize-none bg-white dark:bg-gray-800 chapter-content"
+                        style="min-height: 400px;" oninput="updateWordCount()"></textarea>
+                </div>
+                <div class="p-4 border-t border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800">
+                    <div class="flex flex-wrap gap-3">
+                        <button onclick="saveChapter()" class="tts-button play">
+                            <i class="fas fa-save"></i>
+                            Save
+                        </button>
+                        <button onclick="enterReadingMode()" class="tts-button pause">
+                            <i class="fas fa-book-open"></i>
+                            Read Mode
+                        </button>
+                        <button onclick="toggleSpeech()" class="tts-button settings">
+                            <i class="fas fa-headphones"></i>
+                            Listen
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Reading Mode View (Overhauled) -->
+        <div id="readingView" class="hidden min-h-screen bg-[#111827] text-[#9ca3af]" onclick="toggleOverlays(event)">
+            <!-- Floating Top Bar -->
+            <div id="readingTopBar" class="overlay-bar top-bar">
+                <div class="flex items-center justify-between px-4 py-3 text-white">
+                    <button onclick="exitReadingMode()" class="p-2"><i class="fas fa-chevron-left"></i></button>
+                    <div class="flex-1 text-center truncate px-2">
+                        <span id="readingHeaderTitle" class="text-sm font-medium">Chapter Title</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="editCurrentChapter()" class="p-2" title="Edit Chapter"><i
+                                class="fas fa-pen"></i></button>
+                        <button onclick="openSettings()" class="p-2" title="Settings"><i
+                                class="fas fa-cog"></i></button>
+                    </div>
+                    <!-- Settings moved to bottom/popup, added here for visibility -->
+                </div>
+            </div>
+
+            <!-- Main Reading Area -->
+            <div id="readingContainer" class="reading-area">
+                <!-- Previous Button (Top) -->
+                <div class="flex justify-between mb-8 px-4">
+                    <button onclick="previousChapter()"
+                        class="px-4 py-2 bg-gray-800 rounded text-sm hover:bg-gray-700">Prev</button>
+                    <button onclick="nextChapter()"
+                        class="px-4 py-2 bg-gray-800 rounded text-sm hover:bg-gray-700">Next</button>
+                </div>
+
+                <div id="readingContentBox" class="reading-content px-4">
+                    <h1 id="readingTitleDisplay" class="text-2xl font-bold mb-6 text-gray-200"></h1>
+                    <div id="readingText" class="font-roboto text-lg leading-relaxed text-[#d1d5db]">
+                        <!-- Content -->
+                    </div>
+                </div>
+
+                <!-- Next Button (Bottom) -->
+                <div class="flex justify-between mt-12 px-4">
+                    <button onclick="previousChapter()"
+                        class="flex-1 mr-2 py-3 bg-gray-800 rounded text-blue-400 font-medium hover:bg-gray-700">Prev
+                        Chapter</button>
+                    <button onclick="nextChapter()"
+                        class="flex-1 ml-2 py-3 bg-blue-600 rounded text-white font-medium hover:bg-blue-700">Next
+                        Chapter</button>
+                </div>
+            </div>
+
+            <!-- Settings Bottom Sheet -->
+            <div id="settingsSheet" class="bottom-sheet" onclick="event.stopPropagation()">
+                <!-- Navigation Row (Always Visible in Sheet) -->
+                <div class="flex items-center justify-between px-4 py-4 border-b border-gray-800">
+                    <button onclick="previousChapter()"
+                        class="nav-btn bg-gray-800 hover:bg-gray-700 w-12 h-10 rounded-md flex items-center justify-center text-white trans"><i
+                            class="fas fa-chevron-left"></i></button>
+                    <button onclick="exitReadingMode()"
+                        class="nav-btn bg-gray-800 hover:bg-gray-700 w-12 h-10 rounded-md flex items-center justify-center text-white trans"><i
+                            class="fas fa-home"></i></button>
+                    <button
+                        class="nav-btn bg-gray-800 hover:bg-gray-700 w-12 h-10 rounded-md flex items-center justify-center text-white trans relative">
+                        <i class="fas fa-cog"></i>
+                        <!-- Just an icon for visual parity, clicking outside closes anyway -->
+                    </button>
+                    <button onclick="nextChapter()"
+                        class="nav-btn bg-gray-800 hover:bg-gray-700 w-12 h-10 rounded-md flex items-center justify-center text-white trans"><i
+                            class="fas fa-chevron-right"></i></button>
+                </div>
+
+                <div class="p-6 space-y-6">
+                    <!-- Font Family -->
+                    <div>
+                        <div class="flex bg-gray-800 rounded-lg p-1 mb-4">
+                            <button onclick="setFont('roboto')"
+                                class="flex-1 py-1.5 rounded text-sm font-medium transition-colors bg-blue-600 text-white"
+                                id="btn-font-roboto">Default</button>
+                            <button onclick="setFont('dyslexic')"
+                                class="flex-1 py-1.5 rounded text-sm font-medium transition-colors text-gray-400 hover:text-white"
+                                id="btn-font-dyslexic">Dyslexic</button>
+                            <button onclick="setFont('roboto')"
+                                class="flex-1 py-1.5 rounded text-sm font-medium transition-colors text-gray-400 hover:text-white"
+                                id="btn-font-alt">Roboto</button>
+                            <button onclick="setFont('lora')"
+                                class="flex-1 py-1.5 rounded text-sm font-medium transition-colors text-gray-400 hover:text-white"
+                                id="btn-font-lora">Lora</button>
+                        </div>
+                    </div>
+
+                    <!-- Font Size -->
+                    <div class="flex items-center gap-4">
+                        <span class="text-sm text-gray-400">A-</span>
+                        <input type="range" id="sizeSlider" min="14" max="32" value="18"
+                            oninput="updateFontSize(this.value)">
+                        <span class="text-sm text-gray-400">A+</span>
+                    </div>
+
+                    <!-- TTS Controls (NovelFire Style) -->
+                    <div>
+                        <label class="text-xs text-gray-500 uppercase font-semibold mb-3 block">Text to Speech</label>
+                        <div class="flex items-center gap-2">
+                            <button id="ttsPlayBtn" onclick="toggleSpeech()"
+                                class="w-10 h-10 flex items-center justify-center bg-gray-700 hover:bg-gray-600 rounded text-white transition-colors">
+                                <i class="fas fa-play"></i>
+                            </button>
+                            <button id="ttsStopBtn" onclick="stopSpeech()"
+                                class="w-10 h-10 flex items-center justify-center bg-gray-700 hover:bg-gray-600 rounded text-white transition-colors">
+                                <i class="fas fa-stop"></i>
+                            </button>
+
+                            <!-- Speed Slider -->
+                            <div class="flex items-center gap-2 bg-gray-700 rounded px-2 h-10 w-32">
+                                <span class="text-xs text-gray-300 w-8" id="ttsSpeedDisplay">1.0</span>
+                                <input type="range" id="ttsSpeedSlider" min="0.5" max="2.0" step="0.1" value="1.0"
+                                    oninput="updateSpeed(this.value)"
+                                    class="w-full h-1 bg-gray-500 rounded-lg appearance-none cursor-pointer">
+                            </div>
+
+                            <!-- Voice Dropdown -->
+                            <div class="relative flex-1">
+                                <select id="ttsVoiceSelect" onchange="updateVoiceFromReader(this.value)"
+                                    class="w-full h-10 bg-gray-700 text-white text-sm rounded px-3 appearance-none focus:outline-none cursor-pointer truncate">
+                                    <option value="">Loading voices...</option>
+                                </select>
+                                <div
+                                    class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-gray-400">
+                                    <i class="fas fa-chevron-down text-xs"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Layout Options -->
+                    <div>
+                        <label class="text-xs text-gray-500 uppercase font-semibold mb-3 block">Read Setting</label>
+
+                        <!-- Toggles -->
+                        <div class="flex justify-between items-center mb-4">
+                            <div class="flex items-center gap-3">
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" id="textIndent" class="sr-only peer"
+                                        onchange="toggleIndent(this.checked)">
+                                    <div
+                                        class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600">
+                                    </div>
+                                    <span class="ml-3 text-sm font-medium text-gray-300">Indent</span>
+                                </label>
+                            </div>
+
+                            <div class="flex items-center gap-3">
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" id="bionicMode" class="sr-only peer"
+                                        onchange="toggleBionic(this.checked)">
+                                    <div
+                                        class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600">
+                                    </div>
+                                    <span class="ml-3 text-sm font-medium text-gray-300">Bionic</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Alignment Buttons -->
+                        <div class="grid grid-cols-4 gap-2 mb-4">
+                            <button onclick="setTextAlign('left')" class="layout-btn active" id="align-left"><i
+                                    class="fas fa-align-left"></i></button>
+                            <button onclick="setTextAlign('center')" class="layout-btn" id="align-center"><i
+                                    class="fas fa-align-center"></i></button>
+                            <button onclick="setTextAlign('justify')" class="layout-btn" id="align-justify"><i
+                                    class="fas fa-align-justify"></i></button>
+                            <button onclick="setTextAlign('right')" class="layout-btn" id="align-right"><i
+                                    class="fas fa-align-right"></i></button>
+                        </div>
+
+                        <!-- Line Height -->
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between">
+                                <span class="text-sm text-gray-400">Line Height</span>
+                                <span id="lineHeightVal" class="text-xs text-gray-500">1.8</span>
+                            </div>
+                            <input type="range" min="1.0" max="3.0" step="0.1" value="1.8"
+                                oninput="updateLineHeight(this.value)">
+
+                            <div class="flex items-center justify-between">
+                                <span class="text-sm text-gray-400">Paragraph Spacing</span>
+                                <span id="paraSpacingVal" class="text-xs text-gray-500">1.5em</span>
+                            </div>
+                            <input type="range" min="0" max="3.0" step="0.5" value="1.5"
+                                oninput="updateParaSpacing(this.value)">
+                        </div>
+                    </div>
+
+                    <!-- Themes -->
+                    <div>
+                        <label class="text-xs text-gray-500 uppercase font-semibold mb-3 block">Background</label>
+                        <div class="flex gap-4 overflow-x-auto pb-2">
+                            <div onclick="setTheme('#111827', '#e5e7eb')" class="color-swatch active bg-[#111827]"
+                                title="Dark"></div> <!-- Dark Default -->
+                            <div onclick="setTheme('#000000', '#d1d5db')" class="color-swatch bg-black" title="AMOLED">
+                            </div>
+                            <div onclick="setTheme('#1f2937', '#e5e7eb')" class="color-swatch bg-gray-800" title="Gray">
+                            </div>
+                            <div onclick="setTheme('#ffffff', '#1f2937')" class="color-swatch bg-white border-gray-200"
+                                title="Light"></div>
+                            <div onclick="setTheme('#f5f5f4', '#44403c')" class="color-swatch bg-stone-100"
+                                title="Warm"></div>
+                            <div onclick="setTheme('#282c34', '#abb2bf')" class="color-swatch bg-[#282c34]"
+                                title="Dracula"></div>
+                        </div>
+                    </div>
+
+                    <div class="h-8"></div> <!-- Spacer -->
+                </div>
+            </div>
+        </div>
+        </div>
+    </main>
+
+    <!-- Import Modal -->
+    <div id="importModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center">
+        <div class="bg-white dark:bg-gray-800 rounded-lg w-full max-w-md mx-4 transform transition-transform duration-300 translate-y-full"
+            id="importModalContent">
+            <div class="p-6">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold dark:text-white">Import Novel</h2>
+                    <button onclick="closeImportModal()"
+                        class="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+
+                <div class="space-y-4">
+                    <!-- File Input -->
+                    <div class="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-6 text-center hover:border-blue-500 dark:hover:border-blue-400 transition-colors cursor-pointer"
+                        onclick="document.getElementById('fileInput').click()">
+                        <input type="file" id="fileInput" class="hidden" accept=".docx,.md,.txt"
+                            onchange="handleFileSelect(event)">
+                        <i class="fas fa-cloud-upload-alt text-3xl text-gray-400 mb-2"></i>
+                        <p class="text-sm text-gray-600 dark:text-gray-400">Click to upload or drag & drop</p>
+                        <p class="text-xs text-gray-400 mt-1">Supports .docx, .md, .txt</p>
+                    </div>
+
+                    <!-- File Info -->
+                    <div id="fileInfo"
+                        class="hidden bg-blue-50 dark:bg-blue-900/30 p-3 rounded text-sm text-blue-800 dark:text-blue-200 flex items-center gap-2">
+                        <i class="fas fa-file-alt"></i>
+                        <span id="fileName" class="truncate">filename.docx</span>
+                    </div>
+
+                    <!-- Target Novel Selection -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Add to
+                            Novel</label>
+                        <select id="importNovelSelect" onchange="handleNovelSelect()"
+                            class="w-full bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:text-white">
+                            <!-- Populated by JS -->
+                        </select>
+                    </div>
+
+                    <!-- New Novel Details (Hidden by default) -->
+                    <div id="newNovelSection" class="hidden space-y-3">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Novel
+                                Title</label>
+                            <input type="text" id="newNovelTitle" placeholder="Enter title..."
+                                class="w-full bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:text-white">
+                        </div>
+                    </div>
+
+                    <!-- Preview/Stats -->
+                    <div id="previewSection" class="hidden border-t border-gray-200 dark:border-gray-700 pt-4 mt-4">
+                        <div class="flex justify-between text-sm mb-2">
+                            <span class="text-gray-500 dark:text-gray-400">Chapters found:</span>
+                            <span id="previewChapterCount" class="font-medium dark:text-gray-200">0</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-gray-500 dark:text-gray-400">Total words:</span>
+                            <span id="previewWordCount" class="font-medium dark:text-gray-200">0</span>
+                        </div>
+                    </div>
+
+                    <button id="importButton" onclick="importChapters()" disabled
+                        class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed mt-4">
+                        Import
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Overlay for closing settings on click outside (transparent) -->
+    <div id="settingsOverlay" class="fixed inset-0 z-50 hidden" onclick="closeSettings()"></div>
+
+    <script src="script.js"></script>
+</body>
+
+</html>
